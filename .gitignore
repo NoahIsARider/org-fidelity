@@ -1,0 +1,7 @@
+# results / runtime artifacts
+results/
+figures/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

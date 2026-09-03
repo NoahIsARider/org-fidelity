@@ -103,12 +103,20 @@ def main():
         rows.append(dict(topology=k[0], protocol=k[1], power=int(k[2]), n=len(rs),
                          claim=mean(c), claim_sd=float(np.std(c, ddof=1)) if len(c) > 1 else 0,
                          neg=mean(n), pos=mean(p_)))
-    with open(os.path.join(TABDIR, "t_main.md"), "w") as f:
-        f.write("| Topology | Protocol | Power | n | Claim surv. | Neg. surv. | Pos. surv. |\n")
-        f.write("|---|---|---|---|---|---|---|\n")
-        for r in rows:
-            f.write(f"| {r['topology']} | {r['protocol']} | {r['power']} | {r['n']} | "
-                    f"{r['claim']:.3f} | {r['neg']:.3f} | {r['pos']:.3f} |\n")
+    def _write_table(name, header, rows, caption=None):
+        path = os.path.join(TABDIR, f"{name}.md")
+        with open(path, "w") as f:
+            if caption:
+                f.write(f"**{caption}**\n\n")
+            f.write("| " + " | ".join(header) + " |\n")
+            f.write("|" + "---|" * len(header) + "\n")
+            for r in rows:
+                f.write("| " + " | ".join(str(x) for x in r) + " |\n")
+
+    _write_table("main", ["Topology", "Protocol", "Power", "n", "Claim surv.", "Neg. surv.", "Pos. surv."],
+                 [[r['topology'], r['protocol'], r['power'], r['n'],
+                   f"{r['claim']:.3f}", f"{r['neg']:.3f}", f"{r['pos']:.3f}"] for r in rows],
+                 caption="Table 2. Terminal fidelity by topology x protocol x power (pooled over models and reps)")
 
     def cond(topo=None, proto=None, pw=None, model=None, hier=True):
         def f(r):
@@ -186,6 +194,7 @@ def main():
     t, p = welch(pos_on, pos_off)
     sc("T:pos", lambda: float(f"{t:.2f}"))
     sc("P:pos", lambda: float(f"{p:.3g}"))
+    sc("DF:pos", lambda: len(pos_on) + len(pos_off) - 2)
 
     # H4: interaction protocol x power on negative survival (primary): diff-in-diff
     d_faith = mean(vals(runs, cond(proto="faithful", pw=True, model=PRIMARY), "negative_survival")) \
@@ -198,10 +207,26 @@ def main():
     hi1 = vals(runs, cond(topo="chain3", proto="summary", pw=False, hier=True, model=PRIMARY), "claim_survival")
     sc("VAL:hi0", lambda: mean(hi0))
     sc("VAL:hi1", lambda: mean(hi1))
+    sc("DELTA:hi", lambda: mean(hi1) - mean(hi0))
     t, p = welch(hi1, hi0)
     sc("T:hi", lambda: float(f"{t:.2f}"))
     sc("P:hi", lambda: float(f"{p:.3g}"))
     sc("DF:hi", lambda: len(hi1) + len(hi0) - 2)
+
+    # marginal loss after hop 1: absolute per-hop decline beyond hop 1
+    # (percentage points of claim survival, relative to full score 1.0)
+    hop_after = []
+    for r in runs:
+        if r["model"] != PRIMARY or r["protocol"] != "summary" or not r.get("hops"):
+            continue
+        hs = sorted(r["hops"], key=lambda h: h["hop"])
+        for h1, h2 in zip(hs[:-1], hs[1:]):
+            if h1["hop"] >= 2:
+                s1 = h1["scores"].get("claim_survival")
+                s2 = h2["scores"].get("claim_survival")
+                if s1 is not None and s2 is not None:
+                    hop_after.append(s1 - s2)
+    sc("PCT:hop_after", lambda: 100 * mean(hop_after) if hop_after else float("nan"))
 
     # baseline comparisons
     bmean = {}
@@ -253,6 +278,215 @@ def main():
         sc("KAPPA:judge", lambda: ja["test_retest_t0_vs_t07"]["kappa"])
         sc("PCT:judge_model", lambda: 100 * ja["cross_model_flash_vs_pro"]["agreement"])
 
+    # ------------------------------------------------------------------ tables
+    # Table H1: depth comparison under summary (primary model)
+    def _mean_sd_n(vs):
+        vs = [v for v in vs if v is not None]
+        if not vs:
+            return "—", "—", 0
+        return f"{mean(vs):.3f}", f"{np.std(vs, ddof=1):.3f}", len(vs)
+
+    def _pw(a, b):
+        r = welch(a, b)
+        if r is None:
+            return "n/a"
+        t, p = r
+        ps = "< 0.001" if p < 0.001 else f"{p:.3f}"
+        return f"t={t:.2f}, p={ps}"
+
+    def _pval(vs1, vs2):
+        r = welch(vs1, vs2)
+        return None if r is None else r[1]
+
+    def _status(pval, direction_ok=True, refined=False):
+        if pval is None:
+            return "n/a"
+        if refined:
+            return "refined (first-hop)" if pval < 0.05 else "refined (ns)"
+        if pval < 0.05 and direction_ok:
+            return "supported"
+        if pval < 0.05:
+            return "reversed"
+        return "not supported"
+
+    # H1 table
+    h1_rows = []
+    for tp in ("flat", "chain3", "chain4"):
+        v = vals(runs, cond(topo=tp, proto="summary", model=PRIMARY), "claim_survival")
+        m, s, n = _mean_sd_n(v)
+        h1_rows.append([tp, m, s, n])
+    h1_rows[0].append("—")
+    h1_rows[1].append(_pw(vals(runs, cond(topo="flat", proto="summary", model=PRIMARY), "claim_survival"),
+                          vals(runs, cond(topo="chain3", proto="summary", model=PRIMARY), "claim_survival")))
+    h1_rows[2].append(_pw(vals(runs, cond(topo="flat", proto="summary", model=PRIMARY), "claim_survival"),
+                          vals(runs, cond(topo="chain4", proto="summary", model=PRIMARY), "claim_survival")))
+    _write_table("H1", ["Topology", "Claim surv. (M)", "SD", "n", "vs flat"], h1_rows,
+                 caption="Table 3. H1: terminal claim survival under summarization by depth (primary model)")
+
+    # H3 table
+    h3_rows = []
+    for proto in ("faithful", "summary"):
+        for pw in (False, True):
+            neg = vals(runs, cond(proto=proto, pw=pw, model=PRIMARY), "negative_survival")
+            pos = vals(runs, cond(proto=proto, pw=pw, model=PRIMARY), "positive_survival")
+            nm, ns, nn = _mean_sd_n(neg)
+            pm_, ps_, pn = _mean_sd_n(pos)
+            h3_rows.append([proto, "on" if pw else "off", nm, ns, nn, pm_, ps_, pn])
+    _write_table("H3", ["Protocol", "Power", "Neg. surv. (M)", "SD", "n", "Pos. surv. (M)", "SD", "n"], h3_rows,
+                 caption="Table 4. H3: negative- and positive-signal survival by protocol and power regime (primary model)")
+
+    # baseline cells for Hsummary
+    flat_v = vals(runs, cond(topo="flat", proto="summary", model=PRIMARY), "claim_survival")
+    chain4_v = vals(runs, cond(topo="chain4", proto="summary", model=PRIMARY), "claim_survival")
+
+    # H4: formal interaction test via OLS on negative survival (primary): y ~ protocol*power
+    import numpy.linalg as la
+    X, y = [], []
+    for r in runs:
+        if r["model"] != PRIMARY or r["protocol"] not in ("faithful", "summary"):
+            continue
+        s = 1.0 if r["protocol"] == "summary" else 0.0
+        p = 1.0 if r["power"] else 0.0
+        v = term(r).get("negative_survival")
+        if v is None:
+            continue
+        X.append([1.0, s, p, s * p])
+        y.append(v)
+    Xm = np.array(X)
+    ym = np.array(y)
+    beta, _, _, _ = la.lstsq(Xm, ym, rcond=None)
+    n, k = Xm.shape
+    yhat = Xm @ beta
+    dof = n - k
+    s2 = np.sum((ym - yhat) ** 2) / dof
+    cov = s2 * la.inv(Xm.T @ Xm)
+    se = np.sqrt(np.diag(cov))
+    t_int = beta[3] / se[3]
+    p_int = 2 * (1 - st.t.cdf(abs(t_int), dof))
+    sc("T:interaction", lambda: float(f"{t_int:.2f}"))
+    sc("P:interaction", lambda: float(f"{p_int:.3g}"))
+
+    h1_status = _status(_pval(flat_v, chain4_v), refined=True)
+    h2_status = _status(_pval(a3, a_load))
+    h3_status = _status(_pval(neg_off, neg_on), direction_ok=(mean(neg_on) < mean(neg_off)))
+    ppos = _pval(pos_off, pos_on)
+    pos_status = "positive enhanced" if (ppos is not None and ppos < 0.05 and mean(pos_on) > mean(pos_off)) else "positive unaffected"
+    h4_status = _status(p_int)
+    h5_status = _status(_pval(hi0, hi1), direction_ok=(mean(hi1) > mean(hi0)))
+
+    def _row2(hyp, desc, vs1, vs2, status):
+        m1, s1, n1 = _mean_sd_n(vs1)
+        m2, s2, n2 = _mean_sd_n(vs2)
+        if vs1 and vs2:
+            r = welch(vs1, vs2)
+            test = "n/a" if r is None else _pw(vs1, vs2)
+        else:
+            test = "n/a"
+        return [hyp, desc, f"{m1} ({n1})", f"{m2} ({n2})", test, status]
+
+    summ_rows = [
+        _row2("H1", "Depth: chain4 vs flat (summary)", flat_v, chain4_v, h1_status),
+        _row2("H2", "Load: tree/net vs chain3 (summary)", a3, a_load, h2_status),
+        _row2("H3", "Power: neg survival on vs off (summary)", neg_off, neg_on, h3_status),
+        ["H3b", "Selectivity: pos survival on vs off (summary)", "off", "on",
+         _pw(pos_off, pos_on), pos_status],
+        ["H4", "Interaction protocol x power (neg survival, OLS)", "interaction", "term",
+         f"t={t_int:.2f}, p={'< 0.001' if p_int < 0.001 else f'{p_int:.3f}'}", h4_status],
+        _row2("H5", "Role framing: hi1 vs hi0 (summary, chain3, power off)", hi0, hi1, h5_status),
+    ]
+    _write_table("Hsummary", ["Hyp", "Test", "Cond. A", "Cond. B", "Welch test", "Status"], summ_rows,
+                 caption="Table 6. Hypothesis test summary (primary model)")
+
+    # Table baselines: non-LLM channels vs LLM summary hop 1
+    bl_rows = []
+    order = ["identity", "extractive", "truncation", "random_drop"]
+    for b in order:
+        v = [r["scores"]["claim_survival"] for r in bl if r["baseline"] == b and r["scores"]["claim_survival"] is not None]
+        m, s, n = _mean_sd_n(v)
+        bl_rows.append([b, m, s, n])
+    hm, hs, hn = _mean_sd_n(hop1)
+    bl_rows.append(["LLM summary (hop 1)", hm, hs, hn])
+    _write_table("baselines", ["Channel", "Claim surv. (M)", "SD", "n"], bl_rows,
+                 caption="Table 5. Claim survival: non-LLM channels vs LLM summarization")
+
+    # Table positioning (related-work contrast, static content per 2.3)
+    pos_rows = [
+        ["OrgAgent [12]", "Org structures x task performance", "LLM org design for output quality", "no", "—", "—"],
+        ["Self-organizing agents [15]", "Topology x task performance", "Emergent structures beat fixed roles", "no", "—", "—"],
+        ["Telephone game [10]", "Content change along linear chains", "No structure / roles / incentives", "no", "linear chain", "survival"],
+        ["Sycophancy [17,18]", "Agreement bias in single agents", "No organizational transmission", "single-hop", "—", "—"],
+        ["Sycophancy x authority [11]", "Mechanistic single-agent sycophancy", "No multi-hop message chains", "single-agent", "—", "—"],
+        ["Sycophancy propagation [13]", "Peer-debate agreement contagion", "Peer topology, no hierarchy/incentives", "no", "peer", "—"],
+        ["MCP fidelity [14]", "Tool-call protocol fidelity", "Protocol, not org structure/content", "no", "—", "—"],
+        ["Team coop. [16]", "Embodied agents in teams", "Task cooperation, not message content", "no", "—", "—"],
+        ["**OrgFidelity (this paper)**", "Structure x incentives -> content fidelity", "Ground-truth message content as DV", "yes", "hierarchy + load", "neg./pos. signals"],
+    ]
+    _write_table("positioning", ["Study", "Focus", "Gap addressed", "Content DV", "Topology", "Incentives"], pos_rows,
+                 caption="Table 1. Positioning: organizational information fidelity vs prior LLM-agent organization research")
+
+    # Appendix tables A1-A5
+    if os.path.exists(ja_path):
+        ja = json.load(open(ja_path))
+        tr = ja["test_retest_t0_vs_t07"]
+        cm = ja["cross_model_flash_vs_pro"]
+        _write_table("A1", ["Audit", "Agreement", "Cohen's kappa"],
+                     [["Test-retest (flash, t0 vs t0.7)", f"{tr['agreement']:.3f}", f"{tr['kappa']:.3f}"],
+                      ["Cross-model (flash vs pro judge)", f"{cm['agreement']:.3f}", f"{cm['kappa']:.3f}"]],
+                     caption=f"Table A1. LLM-as-judge audit ({ja.get('n_messages', '?')} messages, {ja.get('n_claims', '?')} claims)")
+    a2_rows = []
+    for tp in TOPO_ORDER:
+        rw = [tp]
+        for metric in ("number_precision", "date_precision", "entity_recall"):
+            v = [term(r)[metric] for r in runs
+                 if r["model"] == PRIMARY and r["protocol"] == "summary"
+                 and r["topology"] == tp and term(r).get(metric) is not None]
+            m, s, n = _mean_sd_n(v)
+            rw += [m, s]
+        a2_rows.append(rw)
+    _write_table("A2", ["Topology", "Number (M)", "SD", "Date (M)", "SD", "Entity (M)", "SD"], a2_rows,
+                 caption="Table A2. Deterministic metric precision by topology under summarization (primary model)")
+    a3_rows = []
+    for tp in TOPO_ORDER:
+        fm, fs, fn = _mean_sd_n(vals(runs, cond(topo=tp, proto="summary", model=PRIMARY), "claim_survival"))
+        pm, ps, pn = _mean_sd_n(vals(runs, cond(topo=tp, proto="summary", model=SECONDARY), "claim_survival"))
+        a3_rows.append([tp, fm, fs, fn, pm, ps, pn])
+    _write_table("A3", ["Topology", "Flash (M)", "SD", "n", "Pro (M)", "SD", "n"], a3_rows,
+                 caption="Table A3. Model robustness: deepseek-flash vs deepseek-pro terminal claim survival (summary)")
+    q_rows = []
+    for tp in ("chain3", "chain4"):
+        for proto in ("faithful", "summary"):
+            q = [r for r in runs if r["model"] == "qwen-27b" and r["topology"] == tp
+                 and r["protocol"] == proto and term(r).get("claim_survival") is not None]
+            if not q:
+                continue
+            neg_on = mean([term(r)["negative_survival"] for r in q
+                           if r["power"] and term(r).get("negative_survival") is not None])
+            neg_off = mean([term(r)["negative_survival"] for r in q
+                            if not r["power"] and term(r).get("negative_survival") is not None])
+            q_rows.append([tp, proto, f"{mean([term(r)['claim_survival'] for r in q]):.3f}",
+                           f"{neg_off:.3f}", f"{neg_on:.3f}", len(q)])
+    _write_table("A4", ["Topology", "Protocol", "Claim surv. (M)", "Neg. surv. power off", "Neg. surv. power on", "n"], q_rows,
+                 caption="Table A4. Exploratory third model (Qwen3.8-27B, free tier, partial coverage)")
+    a5_rows = []
+    for tp in TOPO_ORDER:
+        sdv = []
+        byc = defaultdict(list)
+        for r in runs:
+            if r["model"] == PRIMARY and r["protocol"] == "summary" and r["topology"] == tp:
+                byc[(r["source_sid"], bool(r["power"]))].append(term(r)["claim_survival"])
+        for k, v in byc.items():
+            if len(v) >= 2:
+                sdv.append(float(np.std(v)))
+        m, s, n = _mean_sd_n(sdv)
+        a5_rows.append([tp, m, s, n])
+    _write_table("A5", ["Topology", "Within-cell SD (M)", "SD", "cells"], a5_rows,
+                 caption="Table A5. Repetition stability: within-cell SD across reps 0/1 (primary, summary)")
+
+    # cross-reference scalars (numbered tables / appendix tables)
+    S["T:positioning"] = "1"
+    for i in range(1, 6):
+        S[f"T:A{i}"] = f"Table A{i}"
+
     # write summary
     with open(SUMMARY, "w") as f:
         json.dump(S, f, indent=1, default=str)
@@ -268,7 +502,7 @@ def main():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    # Fig 1: retention curves (primary, pooled power) by protocol
+    # Fig 1 (FIG:retention): retention curves (primary, pooled power) by protocol
     ret = defaultdict(list)
     for r in runs:
         if r["model"] != PRIMARY:
@@ -285,22 +519,31 @@ def main():
     plt.ylim(0, 1.05)
     plt.legend()
     plt.tight_layout()
-    plt.savefig(os.path.join(FIGDIR, "fig1_retention.png"), dpi=200)
+    plt.savefig(os.path.join(FIGDIR, "retention.png"), dpi=200)
     plt.close()
 
-    # Fig 2: negative vs positive survival by power under summary (primary)
-    plt.figure(figsize=(6, 4.5))
-    groups = [("power off", neg_off), ("power on", neg_on)]
-    m_ = [mean(v) for _, v in groups]
-    plt.bar(range(len(m_)), m_, color=["#4C72B0", "#C44E52"])
-    plt.xticks(range(len(m_)), [g for g, _ in groups])
-    plt.ylabel("Negative-signal survival (summary)")
-    plt.ylim(0, 1)
+    # Fig 2 (FIG:neg): negative vs positive survival by power under summary (primary)
+    plt.figure(figsize=(6.5, 4.8))
+    import numpy as _np
+    x = _np.arange(2)
+    w = 0.36
+    neg_m = [mean(neg_off), mean(neg_on)]
+    pos_m = [mean(pos_off), mean(pos_on)]
+    b1 = plt.bar(x - w / 2, neg_m, w, label="Negative signals", color="#C44E52")
+    b2 = plt.bar(x + w / 2, pos_m, w, label="Positive signals", color="#4C72B0")
+    for bars in (b1, b2):
+        for b in bars:
+            plt.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.01,
+                     f"{b.get_height():.3f}", ha="center", va="bottom", fontsize=8)
+    plt.xticks(x, ["Power off\n(accuracy-oriented)", "Power on\n(power-asymmetric)"])
+    plt.ylabel("Signal survival (summary protocol)")
+    plt.ylim(0, 0.55)
+    plt.legend(frameon=False)
     plt.tight_layout()
-    plt.savefig(os.path.join(FIGDIR, "fig2_neg_power.png"), dpi=200)
+    plt.savefig(os.path.join(FIGDIR, "neg.png"), dpi=200)
     plt.close()
 
-    # Fig 3: baselines vs LLM hop-1 (claim survival bars)
+    # Fig 3 (FIG:baselines): baselines vs LLM hop-1 (claim survival bars)
     plt.figure(figsize=(7, 4.5))
     names = ["identity", "extractive\n(50%)", "truncation\n(50%)", "random\n(40%)", "LLM summary\nhop 1"]
     ys = [bmean["identity"], bmean["extractive"], bmean["truncation"], bmean["random_drop"], mean(hop1)]
@@ -309,7 +552,7 @@ def main():
     plt.ylabel("Claim survival")
     plt.ylim(0, 1.1)
     plt.tight_layout()
-    plt.savefig(os.path.join(FIGDIR, "fig3_baselines.png"), dpi=200)
+    plt.savefig(os.path.join(FIGDIR, "baselines.png"), dpi=200)
     plt.close()
 
     # Fig 4: load effect under summary (topology means)

@@ -14,6 +14,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAPER = os.path.join(ROOT, "paper", "paper.md")
+PAPER_OUT = os.path.join(ROOT, "paper", "paper.filled.md")
 SUMMARY = os.path.join(ROOT, "results", "summary.json")
 TABDIR = os.path.join(ROOT, "paper", "tables")
 FIGDIR = os.path.join(ROOT, "figures")
@@ -29,6 +30,9 @@ def main():
         if tok in S:
             v = S[tok]
             if isinstance(v, float):
+                if tok.startswith("P:"):
+                    # p-values: "< 0.001" when tiny, else "= 0.746"
+                    return "< 0.001" if v < 0.001 else f"= {v:.3f}"
                 return f"{v:.3f}" if abs(v) < 100 else f"{v:.1f}"
             return str(v)
         if tok.startswith("TABLE:"):
@@ -51,8 +55,8 @@ def main():
     left = re.findall(r"\{\{[A-Za-z0-9:_\.]+\}\}", out)
     if left:
         print("UNFILLED:", left)
-    open(PAPER, "w").write(out)
-    print("paper.md updated;", len(re.findall(r"\{\{[A-Za-z0-9:_\.]+\}\}", out)), "placeholders remaining")
+    open(PAPER_OUT, "w").write(out)
+    print("paper.filled.md updated;", len(re.findall(r"\{\{[A-Za-z0-9:_\.]+\}\}", out)), "placeholders remaining")
 
 
 if __name__ == "__main__":

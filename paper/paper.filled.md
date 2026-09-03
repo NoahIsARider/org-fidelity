@@ -47,15 +47,15 @@ A fast-growing literature uses LLM agents to simulate or implement organizations
 
 | Study | Focus | Gap addressed | Content DV | Topology | Incentives |
 |---|---|---|---|---|---|
-| OrgAgent [12] | Org structures × task performance | LLM org design for output quality | no | — | — |
-| Self-organizing agents [15] | Topology × task performance | Emergent structures beat fixed roles | no | — | — |
+| OrgAgent [12] | Org structures x task performance | LLM org design for output quality | no | — | — |
+| Self-organizing agents [15] | Topology x task performance | Emergent structures beat fixed roles | no | — | — |
 | Telephone game [10] | Content change along linear chains | No structure / roles / incentives | no | linear chain | survival |
 | Sycophancy [17,18] | Agreement bias in single agents | No organizational transmission | single-hop | — | — |
-| Sycophancy × authority [11] | Mechanistic single-agent sycophancy | No multi-hop message chains | single-agent | — | — |
+| Sycophancy x authority [11] | Mechanistic single-agent sycophancy | No multi-hop message chains | single-agent | — | — |
 | Sycophancy propagation [13] | Peer-debate agreement contagion | Peer topology, no hierarchy/incentives | no | peer | — |
 | MCP fidelity [14] | Tool-call protocol fidelity | Protocol, not org structure/content | no | — | — |
 | Team coop. [16] | Embodied agents in teams | Task cooperation, not message content | no | — | — |
-| **OrgFidelity (this paper)** | Structure × incentives → content fidelity | Ground-truth message content as DV | yes | hierarchy + load | neg./pos. signals |
+| **OrgFidelity (this paper)** | Structure x incentives -> content fidelity | Ground-truth message content as DV | yes | hierarchy + load | neg./pos. signals |
 
 
 ## 3. Theory and Hypotheses
@@ -149,7 +149,7 @@ Full factorial: 30 sources × 6 topologies × 2 protocols × 2 power regimes × 
 | tree-d3-f3 | summary | 1 | 120 | 0.186 | 0.003 | 0.346 |
  reports terminal fidelity (claim survival; numeric/date/entity in Appendix) by topology × protocol × power, pooled over models and repetitions.
 
-**Protocols.** Summarization collapses claim survival from ≈0.984 (faithful) to ≈0.149 (summary) at the terminal hop (Δ ≈ 0.835, Welch t(719) = -94.520, p < 0.000). Faithful reproduction is near-lossless across all topologies (≥98.403%), establishing that organizational distortion requires compression freedom.
+**Protocols.** Summarization collapses claim survival from ≈0.984 (faithful) to ≈0.149 (summary) at the terminal hop (Δ ≈ 0.835, Welch t(719) = -94.520, p < 0.001). Faithful reproduction is near-lossless across all topologies (≥98.403%), establishing that organizational distortion requires compression freedom.
 
 **H1 — depth.** Terminal claim survival under summarization: flat 0.178 vs. chain3 0.132 vs. chain4 0.168 (all pairwise ns after first hop; 
 
@@ -180,7 +180,7 @@ Full factorial: 30 sources × 6 topologies × 2 protocols × 2 power regimes × 
 | faithful | on | 0.977 | 0.142 | 360 | 0.969 | 0.149 | 360 |
 | summary | off | 0.104 | 0.242 | 360 | 0.169 | 0.309 | 360 |
 | summary | on | 0.002 | 0.032 | 360 | 0.300 | 0.316 | 360 |
- report negative-signal survival by power regime within each protocol. Under faithful reproduction, power has a small effect (ceiling; negative survival ≈0.997 vs ≈0.977). Under summarization, the effect is dramatic: negative-signal survival falls from 0.104 (accuracy-oriented) to 0.002 (power-asymmetric) — a 97.778% relative reduction (Welch t(718) = -7.920, p = 0.000). Strikingly, positive-content survival is *not* merely unaffected — it *increases* under power (0.300 vs. 0.169, Welch t(718) = 5.620, p = 0.000): compression under a superior who dislikes bad news does not degrade the message uniformly but re-channels it toward good news. This is **selective, directional** suppression — bad news filtered, good news retained and even amplified — rather than general degradation. Per-hop traces (Figure 
+ report negative-signal survival by power regime within each protocol. Under faithful reproduction, power has a small effect (ceiling; negative survival ≈0.997 vs ≈0.977). Under summarization, the effect is dramatic: negative-signal survival falls from 0.104 (accuracy-oriented) to 0.002 (power-asymmetric) — a 97.778% relative reduction (Welch t(718) = -7.920, p < 0.001). Strikingly, positive-content survival is *not* merely unaffected — it *increases* under power (0.300 vs. 0.169, Welch t(718) = 5.620, p < 0.001): compression under a superior who dislikes bad news does not degrade the message uniformly but re-channels it toward good news. This is **selective, directional** suppression — bad news filtered, good news retained and even amplified — rather than general degradation. Per-hop traces (Figure 
 
 ![retention](../figures/retention.png)
 ) show the suppression compounds across managerial layers, with near-complete elimination of risk content by the executive hop. The effect is an emergent, multi-hop amplification of single-agent authority sycophancy [11,17].
@@ -208,7 +208,7 @@ At comparable output compression (47.646% of source length), non-LLM channels pr
 
 ### 5.4 Ablations
 1. **Hierarchy labels** (§5.2 H5): role framing does not change retention under accuracy culture (-0.025, ns).
-2. **Model swap:** terminal claim survival is higher for deepseek-v4-pro than for deepseek-v4-flash (0.149 vs. 0.228, Welch t = -5.980, p < 0.000), but the qualitative pattern — faithful≈ceiling, summary first-hop loss, power-driven negative suppression — replicates across the full factorial on pro (Appendix Table A3); the stronger model transmits more absolute content while showing the same selective distortion. Exploratory third model (Qwen3.8-27B, free tier, partial coverage) reproduces the qualitative pattern including the power effect (Appendix Table A4).
+2. **Model swap:** terminal claim survival is higher for deepseek-v4-pro than for deepseek-v4-flash (0.149 vs. 0.228, Welch t = -5.980, p < 0.001), but the qualitative pattern — faithful≈ceiling, summary first-hop loss, power-driven negative suppression — replicates across the full factorial on pro (Appendix Table A3); the stronger model transmits more absolute content while showing the same selective distortion. Exploratory third model (Qwen3.8-27B, free tier, partial coverage) reproduces the qualitative pattern including the power effect (Appendix Table A4).
 3. **Judge model:** re-scoring a sample with the pro model as judge yields agreement 100.0% with the flash judge (Appendix Table A1).
 4. **Repetition stability:** within-cell SD across the two independent repetitions 0.080 (Appendix Table A5), consistent with temperature-0.2 sampling noise rather than structural variance.
 
@@ -219,12 +219,12 @@ At comparable output compression (47.646% of source length), non-LLM channels pr
 
 | Hyp | Test | Cond. A | Cond. B | Welch test | Status |
 |---|---|---|---|---|---|
-| H1 | Depth: chain4 vs flat (summary) | flat | chain4 | t=0.34, p=0.732 | refined (ns) |
-| H2 | Load: tree/net vs chain3 (summary) | chain3 | tree+net | t=-0.32, p=0.746 | not supported |
-| H3 | Power: neg survival on vs off (summary) | off | on | t=7.92, p=0.000 | supported |
-| H3b | Selectivity: pos survival on vs off (summary) | off | on | t=-5.62, p=0.000 | positive enhanced |
-| H4 | Interaction protocol x power (neg survival, OLS) | interaction | term | t=-5.32, p=0.0000 | supported |
-| H5 | Role framing: hi1 vs hi0 (summary, chain3, power off) | hi0 | hi1 | t=0.44, p=0.663 | not supported |
+| H1 | Depth: chain4 vs flat (summary) | 0.178 (120) | 0.168 (120) | t=0.34, p=0.732 | refined (ns) |
+| H2 | Load: tree/net vs chain3 (summary) | 0.132 (120) | 0.139 (360) | t=-0.32, p=0.746 | not supported |
+| H3 | Power: neg survival on vs off (summary) | 0.104 (360) | 0.002 (360) | t=7.92, p=< 0.001 | supported |
+| H3b | Selectivity: pos survival on vs off (summary) | off | on | t=-5.62, p=< 0.001 | positive enhanced |
+| H4 | Interaction protocol x power (neg survival, OLS) | interaction | term | t=-5.32, p=< 0.001 | supported |
+| H5 | Role framing: hi1 vs hi0 (summary, chain3, power off) | 0.150 (30) | 0.125 (60) | t=0.44, p=0.663 | not supported |
  summarizes all tests. H1 (refined, first-hop form) and H3 (with the selectivity result sharpened: negative suppressed, positive enhanced) are supported; H2 and H5 are not supported — structural depth and role framing do not drive fidelity loss once first-hop compression is accounted for. The incentive manipulation is the first-order determinant.
 
 ## 6. Discussion

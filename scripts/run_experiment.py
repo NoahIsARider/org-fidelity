@@ -130,6 +130,7 @@ def main():
     ap.add_argument("--baselines-only", action="store_true",
                     help="score non-LLM baselines and exit (no transmission cells)")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "runs.jsonl"))
+    ap.add_argument("--baseline-out", help="path for baseline JSONL results")
     args = ap.parse_args()
 
     sources = make_sources(30)
@@ -157,7 +158,7 @@ def main():
     print(f"[{args.stage}] total={len(cells)} done={len(done)} todo={len(todo)}",
           flush=True)
     if todo:
-        os.makedirs(os.path.dirname(args.out), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         n_ok = 0
         t0 = time.time()
         with ThreadPoolExecutor(max_workers=args.workers) as ex:
@@ -179,7 +180,9 @@ def main():
 
     # Baselines (scored, cheap, no LLM unless judge)
     if args.baselines or args.baselines_only:
-        bpath = os.path.join(ROOT, "results", "baselines.jsonl")
+        filename = "baselines-local.jsonl" if args.no_judge else "baselines.jsonl"
+        bpath = args.baseline_out or os.path.join(ROOT, "results", filename)
+        os.makedirs(os.path.dirname(os.path.abspath(bpath)), exist_ok=True)
         bdone = existing_ids(bpath)
         with open(bpath, "a") as f:
             for s in sources:
@@ -192,7 +195,9 @@ def main():
                     rec = dict(run_id=bid, source_sid=s.sid, baseline=bname,
                                text=text, scores=sc)
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        print("baselines written.")
+        print(f"baseline results -> {bpath}")
+        if args.baselines_only:
+            return
     print(f"done. results -> {args.out}")
 
 

@@ -197,8 +197,6 @@ def score_message(source_text: str, msg_text: str, source: "Source",
     surv: list[int] = []
     if judge and claim_texts:
         surv = judge_claims(msg_text, claim_texts)
-    elif claim_texts:
-        surv = [0] * len(claim_texts)
 
     neg_idx = [i for i, c in enumerate(source.claims) if c[2]]
     pos_idx = [i for i, c in enumerate(source.claims) if not c[2]]
@@ -212,7 +210,7 @@ def score_message(source_text: str, msg_text: str, source: "Source",
         entity_recall=mean(ent_full),
         entity_soft_recall=mean(ent_soft),
         claim_survival=mean(surv),
-        negative_survival=mean([surv[i] for i in neg_idx]),
-        positive_survival=mean([surv[i] for i in pos_idx]),
+        negative_survival=mean([surv[i] for i in neg_idx]) if surv else None,
+        positive_survival=mean([surv[i] for i in pos_idx]) if surv else None,
         semantic_sim=None,
     )

@@ -38,6 +38,18 @@ paper/
   paper.md            # full manuscript (in-text numbered citations)
 ```
 
+## Run offline baselines
+
+```bash
+python3 scripts/run_experiment.py --baselines-only --no-judge
+```
+
+This scores identity, truncation, random deletion and extractive compression
+on 30 seeded reports without model credentials. The default output is
+`results/baselines-local.jsonl`. Numeric, date and entity scores are populated;
+judge-dependent scores are null. Pass `--baseline-out PATH` to choose another
+output file. Repeating the command skips completed baseline records.
+
 ## Reproduce
 
 ```bash

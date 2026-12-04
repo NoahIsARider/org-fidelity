@@ -48,7 +48,7 @@ This scores identity, truncation, random deletion and extractive compression
 on 30 seeded reports without model credentials. The default output is
 `results/baselines-local.jsonl`. Numeric, date and entity scores are populated;
 judge-dependent scores are null. Pass `--baseline-out PATH` to choose another
-output file. Repeating the command skips completed baseline records.
+output file or `--sources s00 s01` to score only those reports. Repeating the command skips completed baseline records.
 
 ## Reproduce
 

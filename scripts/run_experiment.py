@@ -135,6 +135,14 @@ def main():
 
     sources = make_sources(30)
     src_map = {s.sid: s for s in sources}
+    if args.sources is not None:
+        if not args.sources:
+            ap.error("--sources requires at least one source id")
+        unknown = sorted(set(args.sources) - src_map.keys())
+        if unknown:
+            ap.error("unknown source ids: " + ", ".join(unknown))
+        args.sources = list(dict.fromkeys(args.sources))
+    baseline_sources = sources if args.sources is None else [src_map[sid] for sid in args.sources]
     simulate.DISTRACTOR_POOL = [s.text for s in sources]
 
     cfg = build_cells(args.stage, args.sources)
@@ -185,7 +193,7 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(bpath)), exist_ok=True)
         bdone = existing_ids(bpath)
         with open(bpath, "a") as f:
-            for s in sources:
+            for s in baseline_sources:
                 for bname, fn in BASELINES.items():
                     bid = f"{s.sid}|{bname}"
                     if bid in bdone:

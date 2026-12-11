@@ -18,6 +18,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +27,7 @@ sys.path.insert(0, ROOT)
 from orgfidelity import simulate
 from orgfidelity.baselines import BASELINES
 from orgfidelity.metrics import score_message
+from orgfidelity.provenance import make_manifest, prepare
 from orgfidelity.sources import make_sources
 from orgfidelity.topologies import TOPOLOGIES
 
@@ -161,7 +163,13 @@ def main():
     if args.power is not None:
         cfg["power"] = [bool(args.power)]
     cells = list(iter_cells(cfg))
-    done = existing_ids(args.out)
+    transmission = make_manifest(sources, map(run_id, cells), judge=not args.no_judge, kind="transmission")
+    if not args.baselines_only:
+        try:
+            prepare(Path(args.out), transmission)
+        except ValueError as error:
+            ap.error(str(error))
+    done = existing_ids(args.out) if not args.baselines_only else set()
     todo = [c for c in cells if run_id(c) not in done]
     print(f"[{args.stage}] total={len(cells)} done={len(done)} todo={len(todo)}",
           flush=True)
@@ -175,6 +183,7 @@ def main():
                 cell = futs[fut]
                 try:
                     run = fut.result()
+                    run["experiment_id"] = transmission["experiment_id"]
                     with open(args.out, "a") as f:
                         f.write(json.dumps(run, ensure_ascii=False) + "\n")
                     n_ok += 1
@@ -191,6 +200,14 @@ def main():
         filename = "baselines-local.jsonl" if args.no_judge else "baselines.jsonl"
         bpath = args.baseline_out or os.path.join(ROOT, "results", filename)
         os.makedirs(os.path.dirname(os.path.abspath(bpath)), exist_ok=True)
+        baseline = make_manifest(
+            baseline_sources, (f"{source.sid}|{name}" for source in baseline_sources for name in BASELINES),
+            judge=not args.no_judge, kind="baseline",
+        )
+        try:
+            prepare(Path(bpath), baseline)
+        except ValueError as error:
+            ap.error(str(error))
         bdone = existing_ids(bpath)
         with open(bpath, "a") as f:
             for s in baseline_sources:
@@ -201,7 +218,7 @@ def main():
                     text = fn(s.text)
                     sc = score_message(s.text, text, s, judge=not args.no_judge)
                     rec = dict(run_id=bid, source_sid=s.sid, baseline=bname,
-                               text=text, scores=sc)
+                               text=text, scores=sc, experiment_id=baseline["experiment_id"])
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         print(f"baseline results -> {bpath}")
         if args.baselines_only:

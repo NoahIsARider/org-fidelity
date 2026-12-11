@@ -81,3 +81,11 @@ API keys are read from `~/.openclaw/workspace/.secrets/*.env` (never committed).
 - [ ] full factorial
 - [ ] baselines & ablations
 - [ ] manuscript
+
+### Verify experiment provenance offline
+
+New result files have a neighboring `.manifest.json` with expected run IDs,
+a corpus fingerprint and implementation fingerprints. Run
+`python -m orgfidelity.provenance /path/to/results.jsonl` to report missing,
+duplicate, malformed and foreign records. Resume uses the exact same
+manifest. For pre-manifest results, use a fresh output path.
